@@ -60,7 +60,7 @@ export function ShareNotesDialog({ course, shares, onSaved, onClose }: {
 
   return (
     <Modal title={`Share your ${course.code} notes`}
-      description="Friends you choose can read every note in this course, including ones you add later. They can’t change them."
+      description="Friends you choose can read this course’s notes, including ones you add later, but can’t change them. Only notes set to Shared are shown."
       dismissible={!saving} onClose={onClose}>
       {error && <p className={s.error} role="alert">{error}</p>}
       {!friends ? (
