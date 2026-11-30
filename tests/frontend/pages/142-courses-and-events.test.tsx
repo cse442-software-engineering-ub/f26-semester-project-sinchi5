@@ -138,3 +138,13 @@ await test("9. A server error on save is hidden, or the form is thrown away", "s
   expect(byLabel("Title")?.value).toBe("Office hours");
   expect(byRole("button", "Create event") !== null).toBe(true);
 });
+await test("10. An old browser course the server already has (409) is retried forever, or its events stay under its old id", ADOPT, async () => {
+  const oldCourse = { ...cse442, id: "6f1c2a9e-0000-4000-8000-000000000002", code: " cse 442 " };
+  const oldEvent = { ...studyGroup, id: "9b2d7c1e-0000-4000-8000-000000000004", courseId: oldCourse.id };
+  localStorage.setItem(KEY, JSON.stringify({ courses: [oldCourse], notes: [], events: [oldEvent] }));
+  const api = server({ "course-save": { status: 409, body: { error: "This course has already been added." } } });
+  mount(ui());
+  await waitFor(() => sent(api, "event-save").length === 1);
+  expect(sent(api, "event-save")[0].body.courseId).toBe("c-1");
+  await waitFor(() => localStorage.getItem(KEY) === null);
+});
