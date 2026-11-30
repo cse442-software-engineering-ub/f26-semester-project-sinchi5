@@ -70,8 +70,10 @@ try {
   const lists = (await owner.call("friends")).data;
   const fr = lists.friends[0];
   const pending = lists.outgoing[0];
-  const week9 = (await owner.call("note-create", { title: "Week 9 summary", body: "Sprint review notes", courseId: "cse442" })).data.note;
-  const otherCourse = (await owner.call("note-create", { title: "Data structures", courseId: "cse250" })).data.note;
+  const week9 = (await owner.call("note-create", { title: "Week 9 summary", body: "Sprint review notes", courseId: "cse442", visibility: "shared" })).data.note;
+  const otherCourse = (await owner.call("note-create", { title: "Data structures", courseId: "cse250", visibility: "shared" })).data.note;
+  // Only notes set to Shared reach friends; this Private one in the same course never does.
+  const privateNote = (await owner.call("note-create", { title: "Private thoughts", courseId: "cse442" })).data.note;
 
   // Task test 1: the chosen friend sees the course's notes, read only, with who shared them.
   const shared = await share([fr.userId]);
@@ -89,6 +91,7 @@ try {
   // Shared notes stay out of the friend's own list, and other courses aren't shared.
   assert.deepEqual(await ownTitles(friend), []);
   expectError(await friend.call(`note&id=${otherCourse.id}`), 404, "This note could not be found.");
+  expectError(await friend.call(`note&id=${privateNote.id}`), 404, "This note could not be found.");
   console.log("PASS 1: the chosen friend reads the course's notes, marked with who shared them");
 
   // Task test 2: a pending request, a stranger, or yourself can't be chosen; others see nothing.
@@ -122,7 +125,7 @@ try {
   console.log("PASS 3: the friend can't change, comment on, delete, or see the history of a shared note");
 
   // Task test 4: notes added later are shared too; unsharing or removing the friend ends access.
-  assert.equal((await owner.call("note-create", { title: "Week 10 summary", courseId: "cse442" })).status, 201);
+  assert.equal((await owner.call("note-create", { title: "Week 10 summary", courseId: "cse442", visibility: "shared" })).status, 201);
   assert.deepEqual((await sharedTitles(friend)).sort(), ["Week 10 summary", "Week 9 summary"]);
   assert.deepEqual((await share([])).data, { shares: [] });
   assert.deepEqual(await sharedTitles(friend), []);
