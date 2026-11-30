@@ -155,6 +155,14 @@ await test("9. SQL-looking or malformed ids and dates are not refused cleanly", 
   expect((await read(n.id)).eventId).toBe(null);
 });
 
+await test("10. Linking a note to a Personal event (no course) wipes the note's course", LINK, async () => {
+  const n = await note("personal");
+  const e = await event({ title: T("personal event"), courseId: "" });
+  const r = await link(n.id, e.id, "2026-11-20");
+  expect(r.status).toBe(200);
+  expect([r.body.note.eventId, r.body.note.eventDate, r.body.note.courseId, r.body.note.lectureDate]).toEqual([e.id, "2026-11-20", "other-course", "2026-11-20"]);
+  expect((await read(n.id)).courseId).toBe("other-course");
+});
 await clean();
 await signOut();
 </script>
