@@ -31,7 +31,8 @@ async function logIn(page: Page, email: string) {
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your notes", exact: true })).toBeVisible();
+  // Logging in lands on Today (card #207).
+  await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening)/ })).toBeVisible();
 }
 // The left menu on a computer, the bottom menu on a phone.
 function menu(page: Page) {
@@ -51,6 +52,9 @@ async function sendRequest(page: Page, email: string) {
   await page.getByRole("button", { name: "Send request", exact: true }).click();
 }
 const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+// A friend's row has a Remove button; the "Find classmates" tip at the end of the list (card #256) does not.
+const friendRows = (page: Page) =>
+  section(page, "Your friends").getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Remove / }) });
 const empty = "No friends yet. Add a classmate by email.";
 
 test("Friends page opens from the menu after Notes and starts empty", async ({ page }) => {
@@ -122,10 +126,12 @@ test("answer requests: Accept moves them to Your friends, Decline removes them",
   const incoming = section(page, "Requests for you");
   await expect(incoming.getByRole("listitem")).toHaveCount(2);
   await incoming.getByRole("button", { name: "Accept Friend Ana" }).click();
-  await expect(section(page, "Your friends").getByRole("listitem")).toContainText("Friend Ana");
+  await expect(friendRows(page)).toContainText("Friend Ana");
   await incoming.getByRole("button", { name: "Decline Friend Cal" }).click();
-  await expect(section(page, "Requests for you")).toHaveCount(0);
-  await expect(section(page, "Your friends").getByRole("listitem")).toHaveCount(1);
+  // The section stays and says it is empty (card #256).
+  await expect(section(page, "Requests for you")).toContainText("No requests waiting for you.");
+  await expect(section(page, "Requests for you").getByRole("button", { name: /^(Accept|Decline) / })).toHaveCount(0);
+  await expect(friendRows(page)).toHaveCount(1);
   await expect(page.getByText("Friend Cal")).toHaveCount(0);
 });
 
@@ -144,12 +150,12 @@ test("remove friend asks first; Cancel keeps them and Remove friend removes them
   await logIn(page, ANA);
   await openFriends(page);
   const friends = section(page, "Your friends");
-  await expect(friends.getByRole("listitem")).toContainText("Friend Bea");
+  await expect(friendRows(page)).toContainText("Friend Bea");
   const dialog = page.getByRole("dialog", { name: "Remove Friend Bea from your friends?" });
   await friends.getByRole("button", { name: "Remove Friend Bea" }).click();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(friends.getByRole("listitem")).toContainText("Friend Bea");
+  await expect(friendRows(page)).toContainText("Friend Bea");
   await friends.getByRole("button", { name: "Remove Friend Bea" }).click();
   await dialog.getByRole("button", { name: "Remove friend", exact: true }).click();
   await expect(dialog).toHaveCount(0);

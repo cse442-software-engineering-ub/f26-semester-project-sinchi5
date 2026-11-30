@@ -204,7 +204,8 @@ test("Card 147: editor adds and edits events, owner sees added by, downgrade blo
   await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(dialog).toBeHidden();
   await signInAs(page, OWNER);
-  await page.goto('/schedule?date=' + tomorrow());
+  // "Added by" shows in Month view's day list (cards #145 and #147); the week view since #253 shows blocks.
+  await page.goto('/schedule?date=' + tomorrow() + '&view=month');
   await expect(page.getByRole("button", { name: /Group meeting \(room 101\)/ })).toContainText("Added by Schedule Classmate");
   await call(page, "schedule-permission", { courseId, userId: share.userId, permission: "view" });
   await signInAs(page, CLASSMATE);
