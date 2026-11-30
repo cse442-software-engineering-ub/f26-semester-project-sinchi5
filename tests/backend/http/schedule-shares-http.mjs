@@ -48,6 +48,10 @@ const ids = (list) => list.map((x) => x.id);
 
 try {
   for (const c of [owner, viewer, other]) await c.join();
+  // Card 143: schedules are shared only with accepted friends, so the owner and the viewer become friends.
+  assert.equal((await owner.call("friend-request", { email: viewer.email })).status, 201);
+  const ask = (await viewer.call("friends")).data.incoming[0];
+  assert.equal((await viewer.call("friend-respond", { id: ask.id, accept: true })).status, 200);
   const out = client("Signed out"); await out.call("session");
   for (const [route, body, query] of [["schedule-shares", undefined, "&courseId=x"], ["schedule-share", { courseId: "x", email: viewer.email }],
     ["schedule-unshare", { courseId: "x", userId: "1" }]]) err(await out.call(route, body, query), 401, "Sign in to continue.");
@@ -109,8 +113,13 @@ try {
 
   // Task test 3: bad shares are refused.
   const bad = async (body, status, message) => err(await owner.call("schedule-share", { courseId: mine.id, ...body }), status, message);
-  await bad({ email: "nobody-here-442@example.edu" }, 404, "No registered account was found for this email.");
-  await bad({ email: owner.email }, 422, "You can’t share a schedule with yourself.");
+  // An unknown email, a stranger with an account, a pending request and yourself all get the same answer.
+  const friendsOnly = "You can share schedules only with friends.";
+  await bad({ email: "nobody-here-442@example.edu" }, 422, friendsOnly);
+  await bad({ email: other.email }, 422, friendsOnly);
+  assert.equal((await owner.call("friend-request", { email: other.email })).status, 201);
+  await bad({ email: other.email }, 422, friendsOnly);
+  await bad({ email: owner.email }, 422, friendsOnly);
   await bad({ email: viewer.email }, 409, "This schedule is already shared with that person.");
   await bad({ email: "name@school" }, 422, "Enter a complete email address, like name@university.edu.");
   await bad({ email: "not an email" }, 422, "Email addresses can’t contain spaces.");
@@ -157,6 +166,20 @@ try {
   assert.deepEqual((await viewer.call("courses")).data, { courses: [] });
   assert.deepEqual((await viewer.call("events")).data, { events: [] });
   pass("deleting the course stops sharing it");
+
+  // Removing the friend ends the share (card 143).
+  const later = (await owner.call("course-save", { ...course, code: "CSE 443" })).data.course;
+  assert.equal((await owner.call("schedule-share", { courseId: later.id, email: viewer.email })).status, 201);
+  assert.equal((await viewer.call("courses")).data.courses.length, 1);
+  const pair = (await owner.call("friends")).data.friends.find((f) => f.email === viewer.email);
+  assert.equal((await owner.call("friend-remove", { id: pair.id })).status, 200);
+  assert.deepEqual((await viewer.call("courses")).data, { courses: [] });
+  assert.deepEqual((await owner.call("schedule-shares", undefined, `&courseId=${later.id}`)).data, { shares: [] });
+  err(await owner.call("schedule-share", { courseId: later.id, email: viewer.email }), 422, "You can share schedules only with friends.");
+  assert.equal((await owner.call("friend-request", { email: viewer.email })).status, 201);
+  assert.equal((await viewer.call("friend-respond", { id: (await viewer.call("friends")).data.incoming[0].id, accept: true })).status, 200);
+  assert.equal((await owner.call("course-delete", { id: later.id })).status, 200);
+  pass("only friends can be chosen, and removing the friend stops sharing");
 
   // Deleting the owner's account removes the share too.
   const again = (await owner.call("course-save", course)).data.course;
