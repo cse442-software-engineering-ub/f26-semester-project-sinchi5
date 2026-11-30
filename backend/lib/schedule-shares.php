@@ -16,6 +16,7 @@ const SCHEDULE_SHARE_ROUTES = [
 ];
 const SCHEDULE_SHARE_DAILY = 100;
 const SCHEDULE_READ_ONLY = 'You do not have permission to edit this schedule.';
+const SCHEDULE_FRIENDS_ONLY = 'You can share schedules only with friends.';
 // Joins a share (alias s) to the owner's events (alias e) and the owner (alias o).
 const SHARED_EVENT_JOIN = 'JOIN notely_events e ON e.owner_user_id = s.owner_user_id AND e.course_id = s.course_id
     JOIN notely_users o ON o.id = s.owner_user_id';
@@ -312,26 +313,20 @@ function scheduleShareAction(
         ];
     }
 
+    // Only the owner's accepted friends. An unknown email, a stranger, a pending request and yourself all get the
+    // same answer, so this route never reveals who has an account.
     $them = query(
         $db,
-        'SELECT id, name, email
-         FROM notely_users
-         WHERE email = ?',
-        [$email],
+        "SELECT u.id, u.name, u.email
+         FROM notely_users u
+         JOIN notely_friendships f ON f.status = 'accepted'
+          AND f.user_low = LEAST(u.id, ?) AND f.user_high = GREATEST(u.id, ?)
+         WHERE u.email = ?",
+        [(int) $me, (int) $me, $email],
     )->fetch();
 
     if (!$them) {
-        throw new HttpError(
-            404,
-            'No registered account was found for this email.',
-        );
-    }
-
-    if ((string) $them['id'] === $me) {
-        throw new HttpError(
-            422,
-            'You can’t share a schedule with yourself.',
-        );
+        throw new HttpError(422, SCHEDULE_FRIENDS_ONLY);
     }
 
     try {
