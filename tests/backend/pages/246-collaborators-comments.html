@@ -67,7 +67,7 @@ await test("1. Inviting an accepted friend is refused, or the friend is not adde
   expect((await read()).body.note.body).toBe("<p>Original</p>");
 });
 
-await test("2. A viewer can save, rename, or rewrite the note, or an editor can't save, or an editor can change who sees it", "backend/lib/notes.php → requireEditor; noteRoute (the note-save visibility check)", async () => {
+await test("2. A viewer can save, rename, or rewrite the note, or an editor can't save, or an editor can change who sees it or its course", "backend/lib/notes.php → requireEditor; noteRoute (the note-save visibility and course checks)", async () => {
   expect(await api("note-save", { id: note.id, title: "t-246 hacked", body: "<p>hacked</p>", format: "html" })).toEqual(403, denied);
   expect(await api("note-title", { id: note.id, title: "t-246 hacked" })).toEqual(403, denied);
   expect(await api("note-content", { id: note.id, body: "<p>hacked</p>", format: "html" })).toEqual(403, denied);
@@ -80,6 +80,9 @@ await test("2. A viewer can save, rename, or rewrite the note, or an editor can'
   expect([saved.status, saved.body.note.body, saved.body.note.visibility]).toEqual([200, "<p>Edited by Bea</p>", "shared"]);
   expect(await api("note-save", { id: note.id, visibility: "private" })).toEqual(403, { error: "Only the note's owner can change who can see it." });
   expect((await read()).body.note.visibility).toBe("shared");
+  // A course decides which of the owner's friends see the note through a course share, so it is the owner's too.
+  expect(await api("note-save", { id: note.id, courseId: "t246-other" })).toEqual(403, { error: "Only the note's owner can change its course." });
+  expect((await read()).body.note.courseId).toBe("");
 });
 
 await test("3. A stranger, a pending request, an unknown email, or your own email is added, or gets an answer that reveals an account", INVITE, async () => {

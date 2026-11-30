@@ -765,6 +765,10 @@ function noteRoute(PDO $db, array $user, string $route, array $input): array
         if ($role !== 'owner' && $merged['visibility'] !== $current['visibility']) {
             throw new HttpError(403, "Only the note's owner can change who can see it.");
         }
+        // The course decides which of the owner's friends see the note through a course share (card 156).
+        if ($role !== 'owner' && $merged['courseId'] !== $current['courseId']) {
+            throw new HttpError(403, "Only the note's owner can change its course.");
+        }
         // Card 240: a save without a body keeps the stored body in its own format (loadNote's body is converted HTML).
         $format = array_key_exists('body', $input) ? noteFormat($input)
             : query($db, 'SELECT body_format FROM notely_notes WHERE id = ?', [$id])->fetchColumn();
