@@ -182,3 +182,12 @@ await test("11. At 375 the People panel is not a bottom sheet, or the page scrol
   const rect = panel.getBoundingClientRect();
   expect([root.ownerDocument.defaultView!.getComputedStyle(panel).position, Math.round(rect.bottom) >= root.ownerDocument.defaultView!.innerHeight - 1, pageScrollWidth() <= 375]).toEqual(["fixed", true, true]);
 });
+await test("12. An editor can change the note's course or visibility, or the owner cannot", EDITOR, async () => {
+  await open(1440, { "note-collaborators": { collaborators: [person(grace, "edit")] } }, grace);
+  await waitFor(() => button("Leave this note"));
+  const state = () => ["Course", "Visibility", "Category"].map((l) => (control(l) as HTMLSelectElement | null)?.disabled);
+  expect(state()).toEqual([true, true, false]);
+  await open(1440, { "note-collaborators": { collaborators: [person(grace, "edit")] } });
+  await waitFor(() => rows().length === 1);
+  expect(state()).toEqual([false, false, false]);
+});

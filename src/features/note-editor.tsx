@@ -539,9 +539,10 @@ function NoteEditor() {
           <div className={css.noteMetadata}>
               <label>
                 Course
+                {/* Course and visibility decide who sees the note, so only its owner changes them (the server refuses editors). */}
                 <select
                   value={note.courseId}
-                  disabled={!canEdit || saving}
+                  disabled={!isOwner || saving}
                   onChange={(e) => edit({ courseId: e.target.value })}
                 >
                   <option value="">Not detected</option>
@@ -580,7 +581,7 @@ function NoteEditor() {
                 Visibility
                 <select
                   value={note.visibility}
-                  disabled={!canEdit || saving}
+                  disabled={!isOwner || saving}
                   onChange={(e) =>
                     edit({ visibility: e.target.value as Note["visibility"] })
                   }
