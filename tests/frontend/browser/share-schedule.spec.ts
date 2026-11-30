@@ -28,6 +28,11 @@ async function setUp(page: Page, { share = false } = {}) {
   await call(page, "onboarding", {});
   await call(page, "register", { name: "Schedule Owner", email: OWNER, password });
   await call(page, "onboarding", {});
+  // Card 143: schedules are shared only with friends, so the owner and the classmate become friends first.
+  await call(page, "friend-request", { email: CLASSMATE });
+  await call(page, "login", { email: CLASSMATE, password });
+  await call(page, "friend-respond", { id: (await call(page, "friends")).incoming[0].id, accept: true });
+  await call(page, "login", { email: OWNER, password });
   const { course } = await call(page, "course-save", { code: "CSE 442", name: "Software Engineering", color: "#869D7A", term: "Fall 2026" });
   await call(page, "event-save", { courseId: course.id, title: "Study session", kind: "other", date: tomorrow(), time: "19:00", location: "", description: "Bring the lab handout" });
   if (share) await call(page, "schedule-share", { courseId: course.id, email: CLASSMATE });
@@ -44,7 +49,7 @@ async function openShareWindow(page: Page) {
   await expect(shareWindow(page)).toBeVisible();
 }
 async function shareWith(page: Page, email: string) {
-  await shareWindow(page).getByLabel("Classmate's email").fill(email);
+  await shareWindow(page).getByLabel("Friend's email").fill(email);
   await shareWindow(page).getByRole("button", { name: "Share", exact: true }).click();
 }
 
@@ -57,7 +62,7 @@ test("Card 144: owner shares a schedule with a classmate by email", async ({ pag
   expect((await request).postDataJSON()).toEqual({ courseId, email: CLASSMATE, permission: "view" });
   const row = shareWindow(page).getByRole("listitem").filter({ hasText: "Schedule Classmate" });
   await expect(row).toContainText("Can view");
-  await expect(shareWindow(page).getByLabel("Classmate's email")).toHaveValue("");
+  await expect(shareWindow(page).getByLabel("Friend's email")).toHaveValue("");
   await expect(shareWindow(page).getByText("Not shared with anyone yet.")).toHaveCount(0);
   // The list comes from the server when the window opens again.
   await shareWindow(page).getByRole("button", { name: "Close" }).click();
@@ -69,10 +74,10 @@ test("Card 144: share errors are shown under the email field", async ({ page }) 
   await setUp(page, { share: true });
   await openShareWindow(page);
   await expect(shareWindow(page).getByRole("listitem")).toHaveCount(1);
-  const email = shareWindow(page).getByLabel("Classmate's email");
+  const email = shareWindow(page).getByLabel("Friend's email");
   for (const [value, message] of [
-    ["nobody-here-442@example.edu", "No registered account was found for this email."],
-    [OWNER, "You can’t share a schedule with yourself."],
+    ["nobody-here-442@example.edu", "You can share schedules only with friends."],
+    [OWNER, "You can share schedules only with friends."],
     [CLASSMATE, "This schedule is already shared with that person."],
     ["name@school", "Enter a complete email address, like name@university.edu."],
   ]) {
@@ -149,7 +154,7 @@ test("Card 144: the share window fits and stays usable on a phone", async ({ pag
   await setUp(page, { share: true });
   await openShareWindow(page);
   const dialog = shareWindow(page);
-  for (const control of [dialog.getByLabel("Classmate's email"), dialog.getByRole("button", { name: "Share", exact: true }),
+  for (const control of [dialog.getByLabel("Friend's email"), dialog.getByRole("button", { name: "Share", exact: true }),
     dialog.getByRole("button", { name: "Close" }), dialog.getByRole("button", { name: /Stop sharing/ })]) {
     await expect(control).toBeInViewport();
   }

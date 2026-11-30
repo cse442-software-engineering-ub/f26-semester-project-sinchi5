@@ -60,10 +60,10 @@ export function ShareScheduleDialog({ course, onClose }: { course: Course; onClo
 
   return (
     <Modal title="Share this schedule"
-      description={`Classmates you add see ${course.code} and its events in their schedule. Choose whether they can view or edit events.`}
+      description={`Friends you add see ${course.code} and its events in their schedule. Choose whether they can view or edit events.`}
       dismissible={!busy} onClose={onClose}>
       <form className={s.form} noValidate onSubmit={share} aria-busy={busy}>
-        <label htmlFor="schedule-share-email">Classmate's email</label>
+        <label htmlFor="schedule-share-email">Friend's email</label>
         <input id="schedule-share-email" type="email" autoComplete="off" value={email} disabled={busy}
           aria-invalid={!!emailError} aria-describedby={emailError ? "schedule-share-email-error" : undefined}
           onChange={(e) => { setEmail(e.target.value); setEmailError(""); }} />

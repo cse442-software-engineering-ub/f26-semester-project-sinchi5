@@ -443,8 +443,8 @@ export const test = base.extend<{ accountApi: void }>({
       if (email.split("@").length !== 2) throw new ApiError(422, "Email addresses need exactly one @, like name@university.edu.");
       if (!/^[^@]+@[^@]+\.[^@]+$/.test(email)) throw new ApiError(422, "Enter a complete email address, like name@university.edu.");
       const them = accounts.get(email);
-      if (!them) throw new ApiError(404, "No registered account was found for this email.");
-      if (them.id === me) throw new ApiError(422, "You can’t share a schedule with yourself.");
+      // Card 143: only accepted friends; an unknown email, a stranger and yourself get the same answer.
+      if (!them || !areFriends(me, them.id)) throw new ApiError(422, "You can share schedules only with friends.");
       if (scheduleShares.some((x) => x.owner === me && x.courseId === courseId && x.viewer === them.id)) {
         throw new ApiError(409, "This schedule is already shared with that person.");
       }
