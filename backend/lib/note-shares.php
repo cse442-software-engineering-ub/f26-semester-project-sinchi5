@@ -30,12 +30,12 @@ function shareAction(PDO $db, array $session, string $route, array $input): arra
 {
     if ($route === 'shared-notes') {
         $me = (string) requireUser($db, $session)['id'];
-        // Every note, now or later, in a course a friend shared with this student.
+        // Every note set to Shared, now or later, in a course a friend shared with this student; Private notes stay private.
         $rows = query($db, 'SELECT ' . NOTE_COLUMNS . ', u.name AS shared_name, s.course_code FROM notely_course_note_shares s
             ' . SHARE_FRIEND_JOIN . '
             JOIN notely_notes n ON n.owner_user_id = s.owner_user_id AND n.course_id = s.course_id
             JOIN notely_users u ON u.id = s.owner_user_id
-            WHERE s.friend_user_id = ? ORDER BY n.updated_at DESC, n.id DESC', [$me])->fetchAll();
+            WHERE s.friend_user_id = ? AND n.visibility = \'shared\' ORDER BY n.updated_at DESC, n.id DESC', [$me])->fetchAll();
         return ['notes' => array_map(fn ($row) => noteJson($row) + ['permission' => 'view',
             'sharedBy' => ['id' => (string) $row['owner_user_id'], 'name' => $row['shared_name'], 'courseCode' => $row['course_code']]], $rows)];
     }

@@ -580,14 +580,14 @@ function commentJson(array $row): array
 const SHARE_FRIEND_JOIN = "JOIN notely_friendships f ON f.status = 'accepted'
     AND f.user_low = LEAST(s.owner_user_id, s.friend_user_id) AND f.user_high = GREATEST(s.owner_user_id, s.friend_user_id)";
 
-// Card 156: who shared this note's course with the student, or null when it isn't shared with them.
+// Card 156: who shared this note's course with the student, or null when it isn't shared with them (or the note is Private).
 function courseShareFor(PDO $db, string $noteId, string $userId): ?array
 {
     $row = query($db, 'SELECT u.id, u.name, s.course_code FROM notely_notes n
         JOIN notely_course_note_shares s ON s.owner_user_id = n.owner_user_id AND s.course_id = n.course_id
         ' . SHARE_FRIEND_JOIN . '
         JOIN notely_users u ON u.id = n.owner_user_id
-        WHERE n.id = ? AND n.course_id <> \'\' AND s.friend_user_id = ?', [$noteId, $userId])->fetch();
+        WHERE n.id = ? AND n.course_id <> \'\' AND n.visibility = \'shared\' AND s.friend_user_id = ?', [$noteId, $userId])->fetch();
     return $row ? ['id' => (string) $row['id'], 'name' => $row['name'], 'courseCode' => $row['course_code']] : null;
 }
 
