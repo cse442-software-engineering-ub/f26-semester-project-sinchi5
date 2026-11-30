@@ -41,11 +41,14 @@ function schedulePermission(mixed $value): string
 }
 
 // Viewers are read-only; callers may explicitly allow classmates with edit access.
+// Card 141: a course that is neither the caller's own nor shared with them gets $missing (422), so
+// events and syllabi can't be filed under another student's course or one that doesn't exist.
 function refuseSharedCourse(
     PDO $db,
     string $me,
     string $courseId,
     bool $allowEditor = false,
+    string $missing = 'Choose a valid course.',
 ): ?string {
     if ($courseId === '') {
         return null;
@@ -60,6 +63,9 @@ function refuseSharedCourse(
     )->fetch();
 
     if (!$share) {
+        if (!query($db, 'SELECT 1 FROM notely_courses WHERE id = ? AND owner_user_id = ?', [$courseId, $me])->fetchColumn()) {
+            throw new HttpError(422, $missing);
+        }
         return null;
     }
 

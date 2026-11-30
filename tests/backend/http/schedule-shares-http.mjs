@@ -91,7 +91,10 @@ try {
   const base = { courseId: mine.id, title: "Mine now", kind: "other", date: "2026-11-21", time: "", location: "", description: "" };
   err(await viewer.call("event-save", base), 403, "You do not have permission to edit this schedule.");
   err(await viewer.call("event-save", { ...base, id: study.data.event.id }), 403, "You do not have permission to edit this schedule.");
+  // Card 141: the viewer's own course; the owner's event still looks missing there.
+  assert.equal((await viewer.call("course-save", { ...course, id: "viewer-own", code: "MTH 141" })).status, 200);
   err(await viewer.call("event-save", { ...base, courseId: "viewer-own", id: study.data.event.id }), 404, "This event could not be found.");
+  assert.equal((await viewer.call("course-delete", { id: "viewer-own" })).status, 200);
   err(await viewer.call("event-delete", { id: study.data.event.id }), 404, "This event could not be found.");
   err(await viewer.call("course-save", { ...course, id: mine.id, name: "Mine now" }), 404, "This course could not be found.");
   err(await viewer.call("course-delete", { id: mine.id }), 404, "This course could not be found.");
