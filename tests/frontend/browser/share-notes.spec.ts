@@ -65,6 +65,8 @@ async function openWindow(page: Page) {
   await page.getByRole("button", { name: "Share notes with friends" }).click();
   const dialog = page.getByRole("dialog", { name: "Share your CSE 442 notes" });
   await expect(dialog).toBeVisible();
+  // Card 157: only notes set to Shared reach friends (card 156).
+  await expect(dialog.getByText("Only notes set to Shared are shown.", { exact: false })).toBeVisible();
   // Phones show windows as sheets that slide up; wait until it has stopped moving.
   await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
   return dialog;
