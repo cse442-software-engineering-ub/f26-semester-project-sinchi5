@@ -173,7 +173,9 @@ try {
   pass("an imported event is edited in place and keeps source imported");
 
   // Another student's event and validation.
-  err(await b.call("event-save", { ...event, id: e1.data.event.id, title: "Hijack" }), 404, "This event could not be found.");
+  // Card 141: a's course is refused first; under b's Personal choice a's event looks missing.
+  err(await b.call("event-save", { ...event, id: e1.data.event.id, title: "Hijack" }), 422, "Choose a course for this event.");
+  err(await b.call("event-save", { ...event, courseId: "", id: e1.data.event.id, title: "Hijack" }), 404, "This event could not be found.");
   assert.deepEqual((await b.call("events")).data, { events: [] });
   assert.equal((await a.call("events")).data.events.find((e) => e.id === e1.data.event.id).title, "Study group");
   err(await a.call("event-save", { ...event, id: "99999999" }), 404, "This event could not be found.");
@@ -222,8 +224,10 @@ try {
   err(await a.call("course-save", course), 422, "You can have at most 50 courses.");
   assert.equal((await a.call("course-save", { ...course, id: made.data.course.id, name: "Renamed" })).status, 200);
   pass("at most 50 courses");
-  for (let i = 0; i < 500; i++) assert.equal((await a.call("event-save", { ...event, title: `E${i}` })).status, 201);
-  err(await a.call("event-save", event), 422, "You can add at most 500 events of your own.");
+  // Card 141: under a course a still has.
+  const ownCourse = { ...event, courseId: made.data.course.id };
+  for (let i = 0; i < 500; i++) assert.equal((await a.call("event-save", { ...ownCourse, title: `E${i}` })).status, 201);
+  err(await a.call("event-save", ownCourse), 422, "You can add at most 500 events of your own.");
   assert.equal((await a.call("events")).data.events.length, 500);
   assert.equal((await a.call("events", undefined, { query: "&courseId=nothing" })).data.events.length, 0);
   pass("at most 500 hand-made events; the list of 500 comes back");

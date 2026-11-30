@@ -56,6 +56,8 @@ try {
     person.registered = result.status === 201;
     assert.equal(result.status, 201);
   }
+  // Card 141: syllabi and events go only under a course the student has.
+  for (const id of ["cse442"]) assert.equal((await owner.call("course-save", { id, code: id.toUpperCase(), name: "Test course", color: "#869D7A", term: "Fall 2026" })).status, 200);
 
   const created = await upload(owner, "cse442-syllabus.txt", base64(syllabus));
   assert.equal(created.status, 201);

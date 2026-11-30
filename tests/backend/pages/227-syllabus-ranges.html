@@ -38,6 +38,8 @@ await test("1. A signed-out visitor can confirm events or read them", CONFIRM, a
   expect(await api("events")).toEqual(401, { error: "Sign in to continue." });
 });
 await signIn(A);
+// Card 141: syllabi and events go only under a course the student has, so A makes it first (clean removes it).
+await api("course-save", { id: course, code: "CSE 227", name: "Syllabus ranges", color: "#869D7A", term: "Fall 2026" });
 await test("2. The wrong method is accepted on import-confirm", "backend/index.php (the method check)", async () => {
   expect(await api.raw("GET", "import-confirm")).toEqual(405, { error: "This request method is not supported." });
 });

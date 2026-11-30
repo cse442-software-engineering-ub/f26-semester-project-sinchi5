@@ -90,6 +90,8 @@ try {
   pass("clearing removes notes (and their versions), courses, events and shares, and keeps the account and friends");
 
   // Import jobs: the upload made above is gone.
+  // Card 141: clearing removed the course, so it is made again before the upload.
+  assert.equal((await a.call("course-save", { ...course, id: "clear-c" })).status, 200);
   const jobs = await a.call("syllabus-upload", { courseId: "clear-c", fileName: "s2.txt", content: Buffer.from("syllabus").toString("base64") });
   assert.equal((await a.call("workspace-clear", { confirm: "CLEAR" })).status, 200);
   assert.deepEqual((await a.call("import-job", undefined, { query: `&id=${jobs.data.job.id}` })).status, 404);

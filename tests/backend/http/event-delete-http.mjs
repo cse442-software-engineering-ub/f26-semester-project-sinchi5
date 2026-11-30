@@ -48,7 +48,7 @@ const invalid = "Choose a valid event.";
 // Saves reviewed syllabus events the same way the upload window does (cards 43 and 47).
 async function seed(person, events) {
   const upload = await person.call("syllabus-upload", {
-    courseId: "cse442", fileName: "cse442-syllabus.txt", content: Buffer.from("CSE 442 syllabus").toString("base64"),
+    courseId: person === a ? "cse442" : "cse442-b", fileName: "cse442-syllabus.txt", content: Buffer.from("CSE 442 syllabus").toString("base64"),
   });
   assert.equal(upload.status, 201);
   const confirmed = await person.call("import-confirm", { id: upload.data.job.id, events });
@@ -71,6 +71,10 @@ try {
     const result = await person.call("register", { name, email: person.email, password });
     person.registered = result.status === 201;
     assert.equal(result.status, 201);
+  }
+  // Card 141: syllabi go only under a course the student has; course ids are shared, so each has their own.
+  for (const [person, id] of [[a, "cse442"], [b, "cse442-b"]]) {
+    assert.equal((await person.call("course-save", { id, code: "CSE 442", name: "Test course", color: "#869D7A", term: "Fall 2026" })).status, 200);
   }
   await seed(a, [
     { title: "Quiz 1", kind: "quiz", date: "2026-11-12" },

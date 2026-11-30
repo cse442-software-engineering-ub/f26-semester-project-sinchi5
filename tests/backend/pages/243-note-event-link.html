@@ -36,6 +36,8 @@ await api("friend-request", { email: A });
 await signIn(A);
 const request = (await api("friends")).body.incoming.find((f) => f.email === B);
 if (request) await api("friend-respond", { id: request.id, accept: true });
+// Card 141: events go only under a course the student has. A keeps t243-c1 between runs; B's events are Personal.
+await api("course-save", { id: course, code: "CSE 243", name: "Note links", color: "#869D7A", term: "Fall 2026" });
 
 const note = async (name) => (await api("note-create", { title: T(name), body: "<p>x</p>", format: "html", courseId: "other-course", lectureDate: "2026-01-02" })).body.note;
 const event = async (extra = {}) => (await api("event-save", { ...oneOff, ...extra })).body.event;
@@ -64,7 +66,7 @@ await test("2. Unlinking (eventId null) does not clear eventId and eventDate, or
 await test("3. Another student's event answers differently from a missing event, or links", LINK, async () => {
   const n = await note("mine");
   await signIn(B);
-  const theirs = await event({ title: T("theirs") });
+  const theirs = await event({ title: T("theirs"), courseId: "" });
   await signIn(A);
   const other = await link(n.id, theirs.id, "2026-11-20");
   const missing = await link(n.id, "999999999999", "2026-11-20");
@@ -79,7 +81,7 @@ await test("4. A collaborator, a viewer, or another student can link or unlink a
   await link(n.id, e.id, "2026-11-20");
   await api("note-invite", { id: n.id, email: B });
   await signIn(B);
-  const mine = await event({ title: T("b-event") });
+  const mine = await event({ title: T("b-event"), courseId: "" });
   expect(await link(n.id, mine.id, "2026-11-20")).toEqual(403, notOwner);
   expect(await link(n.id, null)).toEqual(403, notOwner);
   const seen = await read(n.id);

@@ -160,7 +160,9 @@ await test("15. Another student can read, change, or delete this student's cours
   expect(await api("events")).toEqual(200, { events: [] });
   expect(await api("course-save", { ...course, id: "t141-c1", name: "Mine now" })).toEqual(404, { error: "This course could not be found." });
   expect(await api("course-delete", { id: "t141-c1" })).toEqual(404, { error: "This course could not be found." });
-  expect(await api("event-save", { ...event, id: mine.id, title: "Hijack" })).toEqual(404, { error: "This event could not be found." });
+  // A's course is refused before the event id is looked at; under B's Personal choice A's event looks missing.
+  expect(await api("event-save", { ...event, id: mine.id, title: "Hijack" })).toEqual(422, { error: "Choose a course for this event." });
+  expect(await api("event-save", { ...event, courseId: "", id: mine.id, title: "Hijack" })).toEqual(404, { error: "This event could not be found." });
   await signIn(A);
   expect((await api("courses")).body.courses.find((c) => c.id === "t141-c1").name).toBe("Algorithms");
   expect((await api("events")).body.events.find((e) => e.id === mine.id).title !== "Hijack").toBe(true);
@@ -176,7 +178,19 @@ await test("16. Deleting a course keeps its events, or removes its notes, or oth
   expect(await api("course-delete", { id: "t141-c1" })).toEqual(404, { error: "This course could not be found." });
   await api("note-delete", { id: note.body.note.id });
 });
-await test("17. A student can have more than 50 courses", "backend/lib/courses.php → courseAction (MAX_COURSES)", async () => {
+await test("17. An event or a syllabus can be filed under another student's course or a course that doesn't exist", "backend/lib/schedule-shares.php → refuseSharedCourse (the owned-course check)", async () => {
+  expect((await api("course-save", { ...course, id: "t141-c2", code: "CSE 331" })).status).toBe(200);
+  await signIn(B);
+  const before = (await api("events")).body.events.length;
+  for (const courseId of ["t141-c2", "t141-missing"]) {
+    expect(await api("event-save", { ...event, courseId })).toEqual(422, { error: "Choose a course for this event." });
+    expect(await api("syllabus-upload", { courseId, fileName: "s.txt", content: btoa("CSE 331 syllabus") })).toEqual(422, { error: "Choose a course for this syllabus." });
+  }
+  expect((await api("events")).body.events.length).toBe(before);
+  await signIn(A);
+  expect((await api("event-save", { ...event, courseId: "t141-c2" })).status).toBe(201);
+});
+await test("18. A student can have more than 50 courses", "backend/lib/courses.php → courseAction (MAX_COURSES)", async () => {
   const have = (await api("courses")).body.courses.length;
   for (let i = have; i < 50; i++) expect((await api("course-save", { ...course, code: `C${i}` })).status).toBe(200);
   expect(await api("course-save", course)).toEqual(422, { error: "You can have at most 50 courses." });
