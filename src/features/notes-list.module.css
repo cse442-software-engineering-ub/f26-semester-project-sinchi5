@@ -1,0 +1,311 @@
+/* Notes page (card 254): one planner sheet with an aligned toolbar, a divider per course and sheet cards in an aligned grid.
+   Colors come from tokens.css only. */
+.page {
+  padding: clamp(var(--space-4), 2.4vw, var(--space-6));
+}
+.page + .page {
+  margin-top: var(--space-5);
+}
+
+/* One row: search grows, the controls share one height and baseline. Wraps cleanly on phones. */
+.libraryToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  margin: 0 0 var(--space-5);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--rule);
+}
+.search {
+  flex: 1 1 18rem;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-control);
+  padding: 0 var(--space-3);
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px var(--spine);
+  color: var(--muted);
+}
+.search:focus-within {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 2px var(--ribbon);
+}
+.search input {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding-left: 0;
+  font-size: var(--fs-body);
+  min-width: 0;
+}
+.search input:focus-visible {
+  outline: none;
+}
+.libraryToolbar > select {
+  width: auto;
+  flex: 0 1 9.5rem;
+  min-height: 44px;
+  font-size: var(--fs-body);
+}
+.libraryToolbar > button {
+  min-height: 44px;
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--ground);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1px var(--spine);
+  margin: calc(var(--space-2) * -1) 0 var(--space-5);
+  animation: drop var(--motion-base) var(--ease-out);
+}
+.filters label {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--muted);
+  min-width: 0;
+}
+.filters input,
+.filters select {
+  font-size: var(--fs-body);
+  min-height: 44px;
+}
+.libraryMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-small);
+  color: var(--muted);
+  margin: calc(var(--space-2) * -1) 0 var(--space-4);
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--sage);
+  padding: 0 var(--space-3);
+  font-size: var(--fs-small);
+  min-width: 44px;
+  min-height: 44px;
+}
+.loading {
+  color: var(--muted);
+  font-size: var(--fs-body);
+  padding: var(--space-5) 0;
+}
+
+/* A planner divider: the course's color tab, its code and name, and the count on the right, over a faint rule. */
+.courseGroup + .courseGroup {
+  margin-top: var(--space-6);
+}
+.courseHeading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+  letter-spacing: var(--ls-lead);
+  font-weight: 600;
+}
+.courseTab {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 22px;
+  border-radius: 3px;
+  background: var(--course-color, var(--hover-line));
+}
+.courseName {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+.courseName > span {
+  font-size: var(--fs-body);
+  font-weight: 400;
+  color: var(--muted);
+}
+.count {
+  flex: 0 0 auto;
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Aligned auto-fit grid: equal columns, equal rows, never a narrow centered column. */
+.group .grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-4);
+}
+.group .list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 36rem), 1fr));
+  gap: var(--space-2);
+}
+.cell {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.cardWrap {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.cell > * {
+  min-width: 0;
+}
+.pinButton {
+  position: absolute;
+  right: 84px;
+  bottom: 0;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+.pinButton[aria-pressed="true"] {
+  color: var(--ribbon);
+}
+.pinButton:disabled {
+  opacity: 0.5;
+}
+
+/* Shared with me is its own sheet: the same divider and cards on a quieter fill. */
+.sharedList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sharedList > li {
+  min-width: 0;
+  display: grid;
+}
+.sharedNote {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-height: 88px;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--sheet-edge);
+  overflow-wrap: anywhere;
+  transition: box-shadow var(--motion-base) var(--ease-out);
+}
+.sharedNote strong {
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+  font-weight: 600;
+}
+.sharedNote small {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.sharedSheet {
+  background: var(--spine-shade);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cell,
+  .sharedList > li {
+    animation: rise 220ms var(--ease-out) backwards;
+    animation-delay: calc(var(--i, 0) * 25ms);
+  }
+}
+@media (hover: hover) {
+  .sharedNote:hover {
+    box-shadow: inset 0 0 0 1px var(--hover-line), var(--sheet-shadow);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .filters {
+    animation: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .search {
+    flex-basis: 100%;
+  }
+  .libraryToolbar > select {
+    flex: 1 1 calc(50% - var(--space-2));
+    min-width: 0;
+  }
+  .libraryToolbar > select[aria-label="Sort notes"] {
+    flex-basis: 100%;
+  }
+  .libraryToolbar > button {
+    flex: 1 1 auto;
+  }
+  .filters {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    padding: var(--space-3);
+  }
+  .search input,
+  .libraryToolbar > select,
+  .filters input,
+  .filters select {
+    font-size: 1rem;
+  }
+  .group .list {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 380px) {
+  .group .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Names the shared classes the screen combines with its own (see both in notes-list.tsx); the segment matches the 44 px controls. */
+.segment {
+  height: 44px;
+  padding: 3px;
+}
+.libraryToolbar .segment > button {
+  min-height: 38px;
+}
+.secondary,
+.actions {
+  min-width: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

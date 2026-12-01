@@ -1,0 +1,253 @@
+/* Cards 233, 256: Friends is a spread. The left page is ruled lists (add a classmate, requests for you, sent requests);
+   the right page is an aligned grid of friend cards. Below 720 px of the sheet the pages stack. */
+.friends {
+  container-type: inline-size;
+  min-width: 0;
+}
+/* Two sheets side by side from 880 px: the left one is content height and stays in view while the right one scrolls. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.layout > * {
+  min-width: 0;
+}
+@container (min-width: 880px) {
+  .layout {
+    grid-template-columns: minmax(22rem, 28rem) minmax(0, 1fr);
+    align-items: start;
+  }
+  .side {
+    position: sticky;
+    top: var(--space-4);
+  }
+}
+/* With few friends the grid ends in a quiet invitation, so the page is never an empty sheet. */
+.hint {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px var(--spine);
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+.hint strong {
+  color: var(--text);
+}
+.hint .quiet {
+  margin-inline-start: calc(var(--space-3) * -1);
+  color: var(--text);
+}
+.group {
+  min-width: 0;
+}
+/* A second group on the same page is set off by space above its heading; its list carries the rules. */
+.group + .group {
+  margin-top: var(--space-6);
+}
+.head {
+  margin-bottom: var(--space-4);
+}
+.head h2 {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  letter-spacing: var(--ls-title);
+  font-weight: 600;
+}
+.head p {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  max-width: var(--measure-read);
+}
+.none {
+  margin: 0;
+  padding: var(--space-3) 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  border-top: 1px solid var(--rule);
+}
+.addForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  max-width: 34rem;
+}
+.addForm > .primary {
+  margin-top: var(--space-2);
+  justify-self: start;
+}
+.addForm > p {
+  margin: 0;
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.rows > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--rule);
+}
+.rows > li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+.rowActions {
+  grid-column: 1 / -1;
+}
+.rowActions > button {
+  flex: 1 1 100px;
+}
+.pending {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+.avatar {
+  width: 40px;
+  height: 40px;
+}
+/* Card 154: a long name or email with no spaces wraps instead of widening the page. */
+.friendName {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.friendName strong {
+  font-weight: 600;
+}
+.friendName small {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.friendGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+}
+.friendCard {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--sheet-edge);
+  transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+}
+.friendCard:hover {
+  box-shadow: inset 0 0 0 1px var(--hover-line), var(--shadow-card-hover);
+  transform: translateY(-1px);
+}
+/* Avatar above the name inside a friend card, so every card has the same shape. */
+.who {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-content: start;
+  gap: var(--space-3);
+}
+.friendCard .avatar {
+  width: 48px;
+  height: 48px;
+  font-size: var(--fs-lead);
+}
+.remove {
+  justify-self: start;
+  margin-inline-start: calc(var(--space-3) * -1);
+  color: var(--muted);
+}
+.remove:hover {
+  color: var(--danger);
+}
+.courseEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+  padding: var(--space-7) var(--space-5);
+  border: 1px dashed var(--spine);
+  border-radius: var(--radius-card);
+  background: var(--ground);
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+/* On a phone each friend is a list row: avatar | name and email | Remove. */
+@media (max-width: 767px) {
+  .friendGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .friendCard {
+    grid-template-rows: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: var(--space-2) 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    border-top: 1px solid var(--rule);
+  }
+  .friendCard:hover {
+    box-shadow: none;
+    transform: none;
+  }
+  .who {
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: stretch;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .friendCard .avatar {
+    width: 40px;
+    height: 40px;
+    font-size: var(--fs-body);
+  }
+  .remove {
+    justify-self: end;
+    margin-inline-start: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .friendCard {
+    transition: none;
+  }
+  .friendCard:hover {
+    transform: none;
+  }
+}
+/* Card 157: one checkbox row per friend in "Share your … notes". Each row is a 44px tap target. */
+.shareFriends {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+.shareFriend {
+  align-items: center;
+  min-height: 44px;
+}

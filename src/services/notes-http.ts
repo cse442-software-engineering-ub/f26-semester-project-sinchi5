@@ -1,13 +1,12 @@
 import type { Collaborator, Comment, Course, Note, NoteRepository, NoteVersion } from "../domain";
-import { checklistPayload } from "./checklists";
 import { filterNotes } from "./repositories";
 import { dateKey } from "./fixtures";
+import { reportUnauthorized } from "./session-ended";
 
 export class NoteServiceError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const NOTE_CATEGORIES = ["School", "Work", "Meetings", "Personal"];
 
 // Sends JSON requests to the PHP API. POSTs carry the session's CSRF token, fetched on first use.
@@ -36,6 +35,7 @@ export function createApiClient(endpoint: string, fetcher: typeof fetch, offline
       return send(route, data, timeout, false);
     }
     // A reply that isn't a JSON object (such as a PHP warning page sent with 200) is a failure too.
+    if (response.status === 401) reportUnauthorized();
     if (!response.ok || !body || typeof body !== "object") throw new NoteServiceError(body?.error || unavailable, response.status);
     return body as T;
   };
@@ -51,25 +51,27 @@ export function createHttpNotes(
     "Your notes are unavailable. Please try again later.");
   const query = (route: string, noteId: string) => `${route}&id=${encodeURIComponent(noteId)}`;
   const content = (note: Partial<Note>) => ({
-    title: note.title, body: note.body, courseId: note.courseId, lectureDate: note.lectureDate,
+    // Card 241: the server's notes are HTML; only a body written as plain text says so.
+    title: note.title, body: note.body, format: note.format ?? "html", courseId: note.courseId, lectureDate: note.lectureDate,
     category: note.category, visibility: note.visibility, tags: note.tags,
-    // Task #78 / Story #19 AT1-3: omit legacy fields, but send [] to explicitly clear tasks.
-    ...(note.highlights === undefined ? {} : { highlights: note.highlights }),
-    ...(note.checklist === undefined ? {} : { checklist: checklistPayload(note.checklist) }),
   });
   return {
     async list(q) {
-      // Let the server narrow by category (card 41). The other filters and the sort stay in the
-      // browser, which also re-applies the category, so an unknown value just gives an empty list.
+      // Narrow by category and exact tag on the server. Re-apply the filters locally so
+      // the demo and signed-in notes share the same list contract.
       const category = NOTE_CATEGORIES.includes(q?.category ?? "") ? `&category=${encodeURIComponent(q!.category!)}` : "";
-      const { notes } = await send<{ notes: Note[] }>(`notes${category}`);
+      const tag = q?.tag ? `&tag=${encodeURIComponent(q.tag)}` : "";
+      // Card 246: list notes carry an excerpt, not the body, so the server does the keyword search.
+      const search = q?.q ? `&q=${encodeURIComponent(q.q)}` : "";
+      const event = q?.event ? `&event=${encodeURIComponent(q.event)}${q.eventDate ? `&date=${q.eventDate}` : ""}` : "";
+      const { notes } = await send<{ notes: Note[] }>(`notes${category}${tag}${search}${event}`);
       return filterNotes(notes, q);
     },
     async get(noteId) {
       return (await send<{ note: Note }>(query("note", noteId))).note;
     },
     async create(data) {
-      const note = { title: "Untitled note", body: "", highlights: [], courseId: "", lectureDate: dateKey(), category: "School",
+      const note = { title: "Untitled note", body: "", courseId: "", lectureDate: dateKey(), category: "School",
         visibility: "private" as const, tags: [], ...data };
       return (await send<{ note: Note }>("note-create", content(note))).note;
     },
@@ -78,6 +80,12 @@ export function createHttpNotes(
     },
     async setPinned(noteId, pinned) {
       return (await send<{ note: Note }>("note-pin", { id: noteId, pinned })).note;
+    },
+    async setReminder(noteId, remindAt) {
+      return (await send<{ note: Note }>("note-reminder", { id: noteId, remindAt })).note;
+    },
+    async link(noteId, eventId, date) {
+      return (await send<{ note: Note }>("note-link", { noteId, eventId, date })).note;
     },
     async delete(noteId) {
       await send("note-delete", { id: noteId });
@@ -88,16 +96,17 @@ export function createHttpNotes(
     async restore(noteId, versionId) {
       return (await send<{ note: Note }>("note-restore", { id: noteId, versionId })).note;
     },
-    // The prototype preview options can still slow down or fail comment requests on purpose.
-    async comments(noteId, scenario = "success") {
-      if (scenario !== "success") await wait(scenario === "slow" ? 600 : 300);
-      if (scenario === "failure") throw new Error("Comments could not be loaded.");
+    async comments(noteId) {
       return (await send<{ comments: Comment[] }>(query("note-comments", noteId))).comments;
     },
-    async comment(noteId, body, scenario = "success") {
-      if (scenario !== "success") await wait(scenario === "slow" ? 600 : 300);
-      if (scenario === "failure") throw new Error("Your comment could not be posted.");
+    async comment(noteId, body) {
       return (await send<{ comment: Comment }>("note-comment", { id: noteId, body })).comment;
+    },
+    async deleteComment(noteId, commentId) {
+      await send("note-comment-delete", { id: noteId, commentId });
+    },
+    async removeCollaborator(noteId, userId) {
+      await send("note-collaborator-remove", { id: noteId, userId });
     },
     async collaborators(noteId) {
       return (await send<{ collaborators: Collaborator[] }>(query("note-collaborators", noteId))).collaborators;

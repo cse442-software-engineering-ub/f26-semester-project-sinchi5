@@ -1,8 +1,8 @@
 ﻿import { useState } from "react";
-import { useApp } from "../app/context";
+import { useApp, useHoldRefresh } from "../app/context";
 import { Modal } from "../shared/ui";
 import { ImportDialog } from "./imports";
-import s from "../app/App.module.css";
+import s from "../shared/ui.module.css";
 
 
 export function AddCourseDialog({
@@ -11,6 +11,7 @@ export function AddCourseDialog({
   onClose: () => void;
 }) {
   const { repo, refresh } = useApp();
+  useHoldRefresh(true); // open form: the background re-read waits until it closes
   const [error, setError] = useState("");
   const [syllabus, setSyllabus] = useState<File>();
   const [syllabusError, setSyllabusError] = useState("");
@@ -32,7 +33,7 @@ export function AddCourseDialog({
 
   return (
     <Modal
-      title="Add a course"
+      title="Add course"
       description="Give it a code and a name. You can pick a color to spot it at a glance."
       onClose={onClose}
     >

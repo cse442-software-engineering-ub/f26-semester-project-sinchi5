@@ -1,12 +1,13 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Check, Circle } from "lucide-react";
-import { useApp } from "../app/context";
-import { Modal } from "../shared/ui";
-import s from "../app/App.module.css";
+import { useApp, useHoldRefresh } from "../app/context";
+import { Avatar, Modal } from "../shared/ui";
+import s from "../shared/ui.module.css";
+import d from "./settings.module.css";
 import { PASSWORD_MAX, PASSWORD_MIN, emailError, nameError, passwordCharacterError, passwordError } from "../services/validation";
 
 export function FieldError({ id, message }: { id: string; message: string }) {
-  return message ? <small id={id} className={s.fieldError}>{message}</small> : null;
+  return message ? <small id={id} className={d.fieldError}>{message}</small> : null;
 }
 
 export function PasswordRequirements({ id, password, confirmation }: { id: string; password: string; confirmation?: string }) {
@@ -18,13 +19,13 @@ export function PasswordRequirements({ id, password, confirmation }: { id: strin
     ...(confirmation === undefined ? [] : [{ label: "Passwords match", met: password !== "" && password === confirmation }]),
   ];
   return <div id={id} aria-live="polite">
-    <ul className={s.passwordRules}>
+    <ul className={d.passwordRules}>
       {rules.map(r => <li key={r.label} data-met={r.met}>
         {r.met ? <Check size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
         {r.label}<span className={s.srOnly}>{r.met ? " (met)" : " (not met)"}</span>
       </li>)}
     </ul>
-    {characterError && <small className={s.fieldError}>{characterError}</small>}
+    {characterError && <small className={d.fieldError}>{characterError}</small>}
   </div>;
 }
 
@@ -33,14 +34,15 @@ export function RecoveryCode({ code, onDone }: { code: string; onDone: () => voi
   return <section className={s.form} aria-label="Save your recovery code">
     <h2>Save your recovery code</h2>
     <p>Keep this code somewhere safe, such as a password manager. It is shown only once. You will need it if you forget your password.</p>
-    <output className={s.recoveryCode} aria-label="Recovery code">{code}</output>
+    <output className={d.recoveryCode} aria-label="Recovery code">{code}</output>
     <p className={s.muted}>A new code replaces any previous code. Without your password or this code, you cannot recover your account.</p>
     <label className={s.checkLabel}><input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} />I saved my recovery code</label>
     <button className={s.primary} disabled={!saved} onClick={onDone}>Continue</button>
   </section>;
 }
 
-export function AccountSettings() {
+// danger: only the "Delete account" block, shown at the bottom of Settings; otherwise everything else.
+export function AccountSettings({ danger = false }: { danger?: boolean } = {}) {
   const { state, repo, refresh } = useApp();
   const [action, setAction] = useState<"profile" | "password" | "recovery" | "delete">();
   const [busy, setBusy] = useState(false);
@@ -50,7 +52,45 @@ export function AccountSettings() {
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const isDemo = state.user?.id === "student";
+  useHoldRefresh(!!action);
+  const photoInput = useRef<HTMLInputElement>(null);
+  async function changePhoto(file?: File) {
+    // An empty selection is a canceled picker, not a removal or validation error.
+    if (!file || pending.current) return;
+    pending.current = true; setBusy(true); setError(""); setMessage("Uploading photo…");
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error("Profile pictures can be at most 2 MB.");
+      // Inspect bytes rather than trusting the extension or browser-supplied MIME.
+      const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      const starts = (bytes: number[], offset = 0) => bytes.every((byte, i) => header[offset + i] === byte);
+      if (!(starts([137, 80, 78, 71, 13, 10, 26, 10]) || starts([255, 216, 255])
+        || (starts([82, 73, 70, 70]) && starts([87, 69, 66, 80], 8)))) {
+        throw new Error("Choose a PNG, JPEG, or WebP image.");
+      }
+      const content = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string"
+          ? resolve(reader.result.slice(reader.result.indexOf(",") + 1))
+          : reject(new Error("This image could not be read. Try another file."));
+        reader.onerror = reader.onabort = () => reject(new Error("This image could not be read. Try another file."));
+        reader.readAsDataURL(file);
+      });
+      await repo.auth.uploadProfilePhoto(content);
+      await refresh({ photoChanged: true });
+      setMessage("Photo updated.");
+    } catch (e) { setMessage(""); setError((e as Error).message); }
+    finally { pending.current = false; setBusy(false); }
+  }
+  async function removePhoto() {
+    if (pending.current) return;
+    pending.current = true; setBusy(true); setError(""); setMessage("Removing photo…");
+    try {
+      await repo.auth.removeProfilePhoto();
+      await refresh({ photoChanged: true });
+      setMessage("Photo removed.");
+    } catch (e) { setMessage(""); setError((e as Error).message); }
+    finally { pending.current = false; setBusy(false); }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (pending.current) return;
@@ -75,50 +115,8 @@ export function AccountSettings() {
     } catch (e) { setError((e as Error).message); }
     finally { pending.current = false; setBusy(false); }
   }
-  const open = (next: NonNullable<typeof action>) => { setError(""); setMessage(""); setAction(next); };
-  const initials = (state.user?.name || state.user?.email || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase()).join("");
-  return <section className={s.panel} aria-labelledby="account-heading">
-    <div className={s.settingsHeading}>
-      <h2 id="account-heading">Account</h2>
-      <p className={s.muted}>Manage how you sign in and keep your account secure.</p>
-    </div>
-    <div className={s.accountSummary}>
-      <span className={s.avatar} aria-hidden="true">{initials}</span>
-      <span>
-        <strong className={s.accountText}>{state.user?.name}</strong>
-        <small className={`${s.muted} ${s.accountText}`}>{state.user?.email}</small>
-      </span>
-      {!isDemo && <button className={s.secondary} onClick={() => open("profile")}>Edit account</button>}
-    </div>
-    {isDemo && <p className={s.muted}>You’re exploring a sample workspace. Sign out to create an account.</p>}
-    <ul className={s.settingRows}>
-      {!isDemo && <>
-        <li>
-          <span><strong>Password</strong><small>Use at least {PASSWORD_MIN} characters. A passphrase is easiest to remember.</small></span>
-          <button className={s.secondary} onClick={() => open("password")}>Change password</button>
-        </li>
-        <li>
-          <span><strong>Recovery code</strong><small>Your only way back in if you forget your password.</small></span>
-          <button className={s.secondary} onClick={() => open("recovery")}>Replace recovery code</button>
-        </li>
-      </>}
-      <li>
-        <span><strong>Sign out</strong><small>End your session in this browser.</small></span>
-        <button className={s.secondary} disabled={busy} onClick={async () => {
-          if (pending.current) return;
-          pending.current = true; setBusy(true); setError("");
-          try { await repo.auth.signOut(); await refresh(); }
-          catch (e) { setError((e as Error).message); }
-          finally { pending.current = false; setBusy(false); }
-        }}>Sign out</button>
-      </li>
-      {!isDemo && <li className={s.dangerRow}>
-        <span><strong>Delete account</strong><small>Permanently remove your account and sign out everywhere.</small></span>
-        <button className={s.dangerOutline} onClick={() => open("delete")}>Delete account</button>
-      </li>}
-    </ul>
-    {message && <p role="status">{message}</p>}
-    {!action && error && <p className={s.error} role="alert">{error}</p>}
+  const open = (next: NonNullable<typeof action>) => { if (pending.current) return; setError(""); setMessage(""); setAction(next); };
+  const dialogs = <>
     {action && <Modal title={{ profile: "Edit account", password: "Change password", recovery: "Replace recovery code", delete: "Delete your account?" }[action]}
       dismissible={!busy} onClose={() => { if (!pending.current) { setAction(undefined); setError(""); setNewPassword(""); setConfirmPassword(""); } }}>
       <form className={s.form} onSubmit={submit}>
@@ -126,9 +124,9 @@ export function AccountSettings() {
           {action === "profile" && <>
             <label>Your name<input name="name" autoComplete="name" defaultValue={state.user?.name} maxLength={100} required /></label>
             <label>Email address<input name="email" type="email" autoComplete="email" defaultValue={state.user?.email} maxLength={254} required /></label>
-            <p className={s.muted}>Enter your current password to change your email address. This signs out your other sessions.</p>
+            <p className={s.muted}>Enter your current password to change your email address. This logs out your other sessions.</p>
           </>}
-          {action === "delete" && <p>This permanently deletes your account and signs out every session. The sample workspace saved for this account in this browser will also be removed.</p>}
+          {action === "delete" && <p>This permanently deletes your account and logs out every session.</p>}
           {action === "recovery" && <p>Your previous recovery code will stop working. Save the replacement before leaving this screen.</p>}
           <label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required={action !== "profile"} /></label>
           {action === "password" && <>
@@ -143,5 +141,53 @@ export function AccountSettings() {
       </form>
     </Modal>}
     {code && <Modal title="Your new recovery code" dismissible={false} onClose={() => {}}><RecoveryCode code={code} onDone={() => setCode("")} /></Modal>}
+  </>;
+  const dangerBlock = <section className={d.danger} aria-labelledby="delete-heading">
+    <h2 id="delete-heading">Delete account</h2>
+    <p className={s.muted}>Permanently remove your account and log out everywhere.</p>
+    <button className={s.dangerOutline} onClick={() => open("delete")}>Delete account</button>
+    {!action && error && <p className={s.error} role="alert">{error}</p>}
+    {dialogs}
+  </section>;
+  if (danger) return dangerBlock;
+  return <section aria-labelledby="account-heading">
+    <div className={s.settingsHeading}>
+      <h2 id="account-heading">Account</h2>
+      <p className={s.muted}>Manage how you log in and keep your account secure.</p>
+    </div>
+    <div className={s.accountSummary} role="group" aria-label="Account summary" aria-busy={busy}>
+      {state.user && <Avatar user={state.user} version={state.photoVersion} alt="" />}
+      <span>
+        <strong className={d.accountText}>{state.user?.name}</strong>
+        <small className={`${s.muted} ${d.accountText}`}>{state.user?.email}</small>
+      </span>
+      <>
+        <input ref={photoInput} type="file" accept=".png,.jpg,.jpeg,.webp" aria-label="Profile photo" hidden disabled={busy}
+          onChange={e => {
+            const file = e.currentTarget.files?.[0];
+            // Reset immediately so the same file can be selected again after a failure.
+            e.currentTarget.value = "";
+            void changePhoto(file);
+          }} />
+        <button type="button" className={s.secondary} disabled={busy} onClick={() => photoInput.current?.click()}>Change photo</button>
+        {state.user?.hasPhoto && <button type="button" className={s.secondary} disabled={busy} onClick={() => void removePhoto()}>Remove photo</button>}
+        <button className={s.secondary} disabled={busy} onClick={() => open("profile")}>Edit account</button>
+      </>
+    </div>
+    <ul className={`${s.settingRows} ${d.rows}`}>
+      <>
+        <li>
+          <span><strong>Password</strong><small>Use at least {PASSWORD_MIN} characters. A passphrase is easiest to remember.</small></span>
+          <button className={s.secondary} onClick={() => open("password")}>Change password</button>
+        </li>
+        <li>
+          <span><strong>Recovery code</strong><small>Your only way back in if you forget your password.</small></span>
+          <button className={s.secondary} onClick={() => open("recovery")}>Replace recovery code</button>
+        </li>
+      </>
+    </ul>
+    {message && <p role="status">{message}</p>}
+    {!action && error && <p className={s.error} role="alert">{error}</p>}
+    {dialogs}
   </section>;
 }

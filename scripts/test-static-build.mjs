@@ -59,6 +59,7 @@ try {
         if (action === "notes") return route.fulfill({ json: { notes: [] } });
         // ...and their imported syllabus events, for the schedule (card 48).
         if (action === "events") return route.fulfill({ json: { events: [] } });
+        if (action === "courses") return route.fulfill({ json: { courses: [] } });
         await route.fulfill({ json: {
           user: signedIn ? { id: "42", name: "Route Tester", email: "routes@example.edu" } : null,
           onboarding: { completed: signedIn, step: signedIn ? 3 : 0 },
@@ -69,17 +70,16 @@ try {
       page.setDefaultTimeout(20_000);
       const first = await page.goto(origin + base);
       assert.equal(first.status(), 200);
-      await expect(page.getByRole("heading", { name: "Welcome to your space." })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Good to see you again." })).toBeVisible();
       assert.equal(new URL(page.url()).hash, "#/welcome");
       assert.equal((await page.reload()).status(), 200);
-      await expect(page.getByRole("heading", { name: "Welcome to your space." })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Good to see you again." })).toBeVisible();
 
-      await page.getByRole("button", { name: "I already have an account" }).click();
       await page.getByLabel("Email address").fill("routes@example.edu");
       await page.getByLabel("Password", { exact: true }).fill("Routing fixture password 42!");
-      await page.getByRole("button", { name: "Log In", exact: true }).click();
-      // Returning users who finished onboarding land on their notes library.
-      await expect(page.getByRole("heading", { name: "Your notes", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Log in", exact: true }).click();
+      // Returning students land on Today.
+      await expect(page.getByRole("heading", { name: "Pick up where you left off", exact: true })).toBeVisible();
       assert.equal(new URL(page.url()).pathname, base);
 
       // A new tab exercises an actual document request; hash-only navigation does not.

@@ -10,12 +10,13 @@ import {
   ArrowUpRight,
   Plus,
 } from "lucide-react";
-import { useApp } from "../app/context";
+import { useApp, useHoldRefresh } from "../app/context";
 import { fileTypeProblem } from "../services/syllabus-file";
-import { checkMeeting } from "../services/syllabus";
+import { applyPlacement, checkMeeting, needsSectionPick, placementContext, sectionQuestions, type SectionAnswers } from "../services/syllabus";
 import { formatEventTime, Modal } from "../shared/ui";
-import { CLASS_KINDS, type DetectedEvent, type DetectedMeeting, type EventKind, type UploadKind, type UploadJob } from "../domain";
-import s from "../app/App.module.css";
+import { CLASS_KINDS, ownCourses, type DetectedEvent, type DetectedMeeting, type EventKind, type UploadKind, type UploadJob } from "../domain";
+import css from "./imports.module.css";
+import s from "../shared/ui.module.css";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const STEPS = ["Choose", "Read", "Check", "Done"];
 const PHASE_STEP: Record<string, number> = { pick: 0, queued: 1, processing: 1, failed: 1, review: 2, completed: 3 };
@@ -66,14 +67,14 @@ function ReadingLine() {
     : LONG_READ_LINES[(tick - READING_LINES.length) % LONG_READ_LINES.length];
   // Hidden from screen readers, which hear the status message once instead of every line. The key restarts
   // the highlighter swipe on each new line.
-  return <p className={s.readingLine} aria-hidden="true"><span key={line}>{line}</span></p>;
+  return <p className={css.readingLine} aria-hidden="true"><span key={line}>{line}</span></p>;
 }
 
 // Card 45: shows where the student is in the syllabus upload, so every screen says what comes next.
 function Steps({ phase }: { phase: string }) {
   const current = PHASE_STEP[phase] ?? 0;
   return (
-    <ol className={s.steps} aria-label={`Step ${current + 1} of ${STEPS.length}`}>
+    <ol className={css.steps} aria-label={`Step ${current + 1} of ${STEPS.length}`}>
       {STEPS.map((step, i) => (
         <li key={step} aria-current={i === current ? "step" : undefined} data-done={i < current || undefined}>
           {i < current ? <Check size={13} aria-hidden="true" /> : <span aria-hidden="true">{i + 1}</span>}
@@ -95,7 +96,7 @@ function ClassReview({ meeting, index, onChange }: {
   const summary = [meeting.days.map((day) => WEEKDAYS[day].slice(0, 3)).join(" "),
     meeting.time && formatEventTime(meeting.time), meeting.location].filter(Boolean).join(" · ");
   return (
-    <fieldset>
+    <fieldset className={css.item}>
       <legend>{`Detected ${meeting.kind}`}</legend>
       {meeting.include && (!meeting.starts || !meeting.ends) && (
         <p className={s.notice}>Needs review: choose when this class starts and ends.</p>
@@ -169,16 +170,18 @@ export function ImportDialog({
   startingCourseId?: string;
 }) {
   const { repo, state, refresh } = useApp();
+  useHoldRefresh(true); // open dialog (including the review step): the background re-read waits until it closes
   const [file, setFile] = useState<File | undefined>(startingFile);
   const [job, setJob] = useState<UploadJob>();
   const [phase, setPhase] = useState(startingFile ? "queued" : "pick");
   const [importError, setImportError] = useState("");
   const [error, setError] = useState("");
-  const [scenario, setScenario] = useState("success");
   const [busy, setBusy] = useState(false);
+  // Card 235: which section the student attends, per class type; "" is "Not sure".
+  const [answers, setAnswers] = useState<SectionAnswers>({});
   const [saved, setSaved] = useState({ created: 0, skipped: 0, first: "" });
   const [courseId, setCourseId] = useState(
-    startingCourseId ?? state.courses[0]?.id ?? "",
+    startingCourseId ?? ownCourses(state.courses)[0]?.id ?? "",
   );
   // A slow upload must not update the window after it closes. Setting it on every mount matters:
   // React's development mode mounts, unmounts, and mounts again.
@@ -191,7 +194,6 @@ export function ImportDialog({
   }, []);
   // Card 45: queued while the file is registered, processing while it is read, then review or failed.
   async function run(
-    result = scenario,
     sourceFile = file,
     targetCourseId = courseId,
   ) {
@@ -206,7 +208,7 @@ export function ImportDialog({
         repo.imports.start(
           sourceFile,
           kind,
-          result,
+          undefined,
           targetCourseId,
         ),
         wait(250),
@@ -218,7 +220,7 @@ export function ImportDialog({
       setPhase("processing");
 
       const [done] = await Promise.all([
-        repo.imports.process(queued, result),
+        repo.imports.process(queued),
         wait(900),
       ]);
 
@@ -242,7 +244,6 @@ export function ImportDialog({
     startedInitialFile.current = true;
 
     void run(
-      "success",
       startingFile,
       startingCourseId ?? courseId,
     );
@@ -253,6 +254,7 @@ export function ImportDialog({
     setImportError("");
     setFile(undefined);
     setJob(undefined);
+    setAnswers({});
     setPhase("pick");
   }
   // Card 46: a student can always add an event the readers missed, even when they found none.
@@ -283,6 +285,7 @@ export function ImportDialog({
     // An invalid choice replaces the earlier file, so Continue can't send the wrong one.
     setFile(invalid ? undefined : f);
     setJob(undefined);
+    setAnswers({});
   }
   async function confirm() {
     if (!job) return;
@@ -294,7 +297,7 @@ export function ImportDialog({
     setError("");
     setBusy(true);
     try {
-      setSaved(await repo.imports.confirm(job));
+      setSaved(await repo.imports.confirm({ ...job, events: rows }));
       await refresh();
       setPhase("completed");
     } catch (e) {
@@ -304,6 +307,10 @@ export function ImportDialog({
     }
   }
   const meetings = job?.meetings ?? [];
+  // Card 235: span and week items sit on the day the student's section gives them, live as the answers change.
+  const questions = job ? sectionQuestions(job.events, meetings) : [];
+  const placing = placementContext(meetings, job?.noClassDates, answers, state.courses.find((c) => c.id === job?.metadata.courseId)?.classesStart);
+  const rows = (job?.events ?? []).map((e) => applyPlacement(e, placing));
   const foundEvents = job?.events.filter((e) => e.source === "imported").length ?? 0;
   const foundCount = foundEvents + meetings.length;
   // Nothing to show at all: no classes, no dated work, and nothing the student has added yet.
@@ -320,8 +327,9 @@ export function ImportDialog({
       description={
         kind === "syllabus"
           ? "Review detected dates before adding them to your schedule."
-          : "Choose a file, then give it a place in your workspace."
+          : "Choose a file, then give it a place in your account."
       }
+      wide={kind === "syllabus" && phase === "review"}
       onClose={onClose}
     >
       {kind === "syllabus" && <Steps phase={phase} />}
@@ -342,12 +350,12 @@ export function ImportDialog({
             </p>
           )}
           {kind === "syllabus" &&
-            (state.courses.length ? (
+            (ownCourses(state.courses).length ? (
               <div className={s.form}>
                 <label>
                   Course
                   <select value={courseId} aria-describedby="syllabus-course-hint" onChange={(e) => setCourseId(e.target.value)}>
-                    {state.courses.map((c) => (
+                    {ownCourses(state.courses).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.code}
                       </option>
@@ -360,12 +368,12 @@ export function ImportDialog({
               </div>
             ) : (
               <p className={s.notice}>
-                Add a course in Settings before uploading its syllabus.{" "}
-                <Link className={s.inlineLink} to="/settings" onClick={onClose}>Go to Settings</Link>
+                Add a course in Courses before uploading its syllabus.{" "}
+                <Link className={css.inlineLink} to="/courses" onClick={onClose}>Go to Courses</Link>
               </p>
             ))}
           <label
-            className={s.dropzone}
+            className={css.dropzone}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -399,10 +407,16 @@ export function ImportDialog({
               onChange={(e) => void pick(e.target.files?.[0])}
             />
           </label>
+          {kind !== "syllabus" && (
+            <p className={s.muted}>
+              Course codes and dates are detected from TXT/Markdown text and filenames. PDF, DOCX, and image
+              contents are not read yet. You can review or add missing details before saving.
+            </p>
+          )}
           {kind === "syllabus" && (
             <details className={s.demoDetails}>
               <summary>Tips for the best result</summary>
-              <ul className={s.tips}>
+              <ul className={css.tips}>
                 <li>The PDF or Word file from your course website works best.</li>
                 <li>A photo works too: lay the page flat in good light, with every date readable.</li>
                 <li>For a very long syllabus, the pages with your class times and the course schedule are enough.</li>
@@ -410,24 +424,6 @@ export function ImportDialog({
               </ul>
             </details>
           )}
-          <details className={s.demoDetails}>
-            <summary>Prototype preview options</summary>
-            <p>
-              Preview how Notely handles results that need review, or a file
-              it can’t read.
-            </p>
-            <label>
-              Processing result
-              <select
-                value={scenario}
-                onChange={(e) => setScenario(e.target.value)}
-              >
-                <option value="success">Complete result</option>
-                <option value="partial">Needs a little review</option>
-                <option value="failure">Processing failed</option>
-              </select>
-            </label>
-          </details>
           <div className={s.actions}>
             <button
               className={s.primary}
@@ -440,7 +436,7 @@ export function ImportDialog({
             {/* Says why Continue is greyed out, or what happens next. */}
             <span id="upload-next" className={s.hint} aria-live="polite">
               {kind === "syllabus" && !courseId
-                ? "Add a course first."
+                ? "Add course first."
                 : !file
                   ? "Choose a file to continue."
                   : `Next: Notely reads ${file.name}.`}
@@ -451,9 +447,9 @@ export function ImportDialog({
       {(phase === "queued" || phase === "processing") && (
         <div className={s.empty} role="status">
           {kind === "syllabus" ? (
-            <span className={s.readingPage} aria-hidden="true"><i /><i /><i /><i /></span>
+            <span className={css.readingPage} aria-hidden="true"><i /><i /><i /><i /></span>
           ) : (
-            <LoaderCircle className={s.spinner} size={36} />
+            <LoaderCircle className={css.spinner} size={36} />
           )}
           <h3>
             {phase === "queued"
@@ -479,8 +475,7 @@ export function ImportDialog({
             <button
               className={s.primary}
               onClick={() => {
-                setScenario("success");
-                void run("success");
+                void run();
               }}
             >
               Try again
@@ -507,7 +502,7 @@ export function ImportDialog({
               : `We read ${job.name}, but it doesn’t list weekly classes or dated work.`}{" "}
             Nothing was added to your schedule.
           </p>
-          <div className={`${s.actions} ${s.completionActions}`}>
+          <div className={`${s.actions} ${css.completionActions}`}>
             <button className={s.primary} onClick={addEvent}>
               <Plus size={16} /> Add events by hand
             </button>
@@ -547,10 +542,10 @@ export function ImportDialog({
               Check each one against your syllabus: fix anything that’s wrong, uncheck what you don’t want, and add
               anything that’s missing.
               {(() => {
-                const undated = job.events.filter((e) => e.needsReview && e.include === false).length;
+                const undated = rows.filter((e) => e.needsReview && e.include === false).length;
                 return undated ? ` ${undated} ${undated === 1 ? "has no posted date, so it starts" : "have no posted date, so they start"} unchecked.` : "";
               })()}
-              {(job.events.some((e) => e.needsReview && e.include !== false) || meetings.some((m) => m.include && (!m.starts || !m.ends)))
+              {(rows.some((e) => e.needsReview && e.include !== false) || meetings.some((m) => m.include && (!m.starts || !m.ends)))
                 && " Some details need your attention. Look for “Needs review” below."}
             </p>
           )}
@@ -570,7 +565,7 @@ export function ImportDialog({
               />
             </label>
           )}
-          <div className={kind === "syllabus" ? undefined : s.formRow}>
+          <div className={kind === "syllabus" ? undefined : `${s.formRow} ${css.importMetadata}`}>
             <label>
               Course
               <select
@@ -582,7 +577,8 @@ export function ImportDialog({
                   })
                 }
               >
-                {state.courses.map((c) => (
+                {kind !== "syllabus" && <option value="">Not detected</option>}
+                {ownCourses(state.courses).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.code}
                   </option>
@@ -592,9 +588,11 @@ export function ImportDialog({
             {kind !== "syllabus" && (
               <label>
                 Lecture date
+                {/* Card 35: a date that wasn't detected may stay empty; the note is saved undated. */}
                 <input
                   type="date"
-                  required
+                  aria-label="Lecture date"
+                  aria-describedby={!job.metadata.lectureDate ? "import-date-missing" : undefined}
                   value={job.metadata.lectureDate}
                   onChange={(e) =>
                     setJob({
@@ -603,6 +601,7 @@ export function ImportDialog({
                     })
                   }
                 />
+                {!job.metadata.lectureDate && <small id="import-date-missing">Not detected</small>}
               </label>
             )}
           </div>
@@ -627,7 +626,7 @@ export function ImportDialog({
           {/* Card 46: weekly classes first, then dated work, each saying if the file had none. */}
           {kind === "syllabus" && meetings.length > 0 && (
             <>
-              <h3 className={s.reviewHeading}>Your classes <span className={s.hint}>repeat weekly</span></h3>
+              <h3 className={css.reviewHeading}>Your classes <span className={s.hint}>repeat weekly</span></h3>
               {!!job.noClassDates?.length && (
                 <p className={s.hint}>
                   No class on {job.noClassDates.map(({ from, to }) => (from === to ? shortDate(from) : `${shortDate(from)}–${shortDate(to)}`)).join(", ")}, from your syllabus.
@@ -638,7 +637,12 @@ export function ImportDialog({
                   {/* A class offered at several times: the student attends one, so none is assumed. */}
                   {meeting.section && meetings.filter((m) => m.kind === meeting.kind && m.section).length > 1
                     && !meetings.slice(0, i).some((m) => m.kind === meeting.kind && m.section) && (
-                    <p className={s.reviewSubheading}>Pick your {meeting.kind} section</p>
+                    <>
+                      <p className={css.reviewSubheading}>Pick your {meeting.kind} section</p>
+                      {needsSectionPick(meeting.kind, job.events, meetings) && (
+                        <p className={s.hint}>Some work is due “that week” with no day. Tick your section and we’ll put it on that day.</p>
+                      )}
+                    </>
                   )}
                   <ClassReview
                     meeting={meeting}
@@ -649,21 +653,50 @@ export function ImportDialog({
               ))}
             </>
           )}
+          {kind === "syllabus" && questions.length > 0 && (
+            <fieldset className={css.sectionQuestions}>
+              <legend>Which section is yours?</legend>
+              <p className={s.hint}>Some work is due “that week” with no day. Tell us when you meet and we’ll put it on that day.</p>
+              {questions.map((type) => {
+                const answer = answers[type] ?? { choice: "", time: "" };
+                const set = (change: Partial<typeof answer>) => setAnswers({ ...answers, [type]: { ...answer, ...change } });
+                return (
+                  <Fragment key={type}>
+                    <label>
+                      Your {type} day
+                      <select value={answer.choice} onChange={(e) => set({ choice: e.target.value })}>
+                        <option value="">Not sure</option>
+                        {[1, 2, 3, 4, 5, 6, 0].map((d) => <option key={d} value={`d${d}`}>{WEEKDAYS[d]}</option>)}
+                      </select>
+                    </label>
+                    {answer.choice && (
+                      <label>
+                        <span>Your {type} time <span className={s.hint}>(optional)</span></span>
+                        <input type="time" value={answer.time} onChange={(e) => set({ time: e.target.value })} />
+                      </label>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </fieldset>
+          )}
           {kind === "syllabus" && !meetings.length && foundEvents > 0 && (
             <p className={s.hint}>We didn’t find weekly class times in this file.</p>
           )}
-          {kind === "syllabus" && meetings.length > 0 && <h3 className={s.reviewHeading}>Due dates and exams</h3>}
+          {kind === "syllabus" && meetings.length > 0 && <h3 className={css.reviewHeading}>Due dates and exams</h3>}
           {kind === "syllabus" && meetings.length > 0 && !foundEvents && (
             <p className={s.hint}>We didn’t find any dated work in this file.</p>
           )}
           {/* Card 46: each event can be corrected or left out. Included events need a title and a
               date, so the browser asks for any that are missing before anything is added. */}
-          {job.events.map((event, i) => {
+          {rows.map((event, i) => {
             const included = event.include !== false;
+            // Choosing a day or time by hand ends the placing: the row keeps what the student sees.
             const update = (change: Partial<DetectedEvent>) =>
-              setJob({ ...job, events: job.events.map((v, j) => (j === i ? { ...v, ...change } : v)) });
+              setJob({ ...job, events: job.events.map((v, j) => (j !== i ? v : "date" in change || "time" in change
+                ? { ...event, hint: undefined, rangeStart: undefined, rangeEnd: undefined, week: undefined, ...change } : { ...v, ...change })) });
             return (
-              <fieldset key={i}>
+              <fieldset key={i} className={css.item}>
                 <legend>{event.source === "manual" ? "Added by you" : `Detected ${event.kind}`}</legend>
                 {event.needsReview && (
                   <p className={s.notice}>
@@ -673,6 +706,7 @@ export function ImportDialog({
                     {event.description && ` The syllabus says “${event.description}”.`}
                   </p>
                 )}
+                {event.hint && <p className={css.placedHint}>{event.hint}</p>}
                 {/* The quote lets the student check a date against the file at a glance. */}
                 {!event.needsReview && event.source === "imported" && event.description && (
                   <p className={s.hint}>From your syllabus: “{event.description}”</p>
@@ -755,12 +789,12 @@ export function ImportDialog({
               </div>
               <p className={s.hint} aria-live="polite">
                 {(() => {
-                  const count = job.events.filter((e) => e.include !== false).length;
+                  const count = rows.filter((e) => e.include !== false).length;
                   const classes = meetings.filter((m) => m.include).length;
                   const course = state.courses.find((c) => c.id === job.metadata.courseId)?.code ?? "this course";
                   const parts = [
                     classes ? `${classes} weekly ${classes === 1 ? "class" : "classes"}` : "",
-                    count ? `${count} of ${job.events.length} ${job.events.length === 1 ? "event" : "events"}` : "",
+                    count ? `${count} of ${rows.length} ${rows.length === 1 ? "event" : "events"}` : "",
                   ].filter(Boolean);
                   return parts.length
                     ? `${parts.join(" and ")} will be added to ${course}.`
@@ -776,7 +810,7 @@ export function ImportDialog({
           )}
           <button
             className={s.primary}
-            disabled={busy || (kind === "syllabus" && !job.events.some((e) => e.include !== false) && !meetings.some((m) => m.include))}
+            disabled={busy || (kind === "syllabus" && !rows.some((e) => e.include !== false) && !meetings.some((m) => m.include))}
           >
             {busy
               ? "Saving…"
@@ -789,7 +823,7 @@ export function ImportDialog({
       )}
       {phase === "completed" && (
         <div className={s.empty}>
-          <span className={s.successIcon}>
+          <span className={css.successIcon}>
             <Check size={28} />
           </span>
           <h3>A little more organized.</h3>
@@ -814,7 +848,7 @@ export function ImportDialog({
             );
           })()}
           {/* Card 48: open the schedule on the earliest added event, so it is in view. */}
-          <div className={`${s.actions} ${s.completionActions}`}>
+          <div className={`${s.actions} ${css.completionActions}`}>
             {kind === "syllabus" && (
               <Link
                 className={s.primary}
